@@ -27,6 +27,9 @@ static void process_controller_data(const struct device *hid_dev)
 {
     uint32_t func_start = k_uptime_get_32();
     
+    // Release inputs from any controller that has stopped sending packets
+    controller_esb_expire_stale(CONTROLLER_ESB_TIMEOUT_MS);
+
     // Get SEPARATE controller states - no more shared state corruption!
     simple_controller_state_t *left_controller = controller_esb_get_left_state();
     simple_controller_state_t *right_controller = controller_esb_get_right_state();

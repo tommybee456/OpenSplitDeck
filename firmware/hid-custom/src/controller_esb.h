@@ -58,4 +58,9 @@ simple_controller_state_t *controller_esb_get_left_state(void);   // Get left co
 simple_controller_state_t *controller_esb_get_right_state(void);  // Get right controller state
 bool controller_esb_has_new_data(void);
 
+// Reset to neutral any controller that has sent nothing for timeout_ms.
+// Call once per HID report, before reading the controller states.
+#define CONTROLLER_ESB_TIMEOUT_MS 150
+void controller_esb_expire_stale(uint32_t timeout_ms);
+
 #endif // CONTROLLER_ESB_H

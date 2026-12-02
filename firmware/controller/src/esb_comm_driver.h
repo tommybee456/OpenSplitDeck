@@ -84,6 +84,15 @@ typedef struct {
 esb_comm_status_t esb_comm_driver_init(const esb_comm_config_t *config);
 
 /**
+ * Disable the radio and re-run initialization with the configuration that was
+ * passed to esb_comm_driver_init() (same RF channel, timing and controller ID).
+ * Use this to recover a stuck radio; calling esb_comm_driver_init() a second
+ * time does nothing because the driver is already initialized.
+ * @return ESB_COMM_STATUS_OK on success, error code on failure
+ */
+esb_comm_status_t esb_comm_driver_reinit(void);
+
+/**
  * Check if ESB communication driver is initialized
  * @return true if initialized, false otherwise
  */

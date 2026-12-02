@@ -383,6 +383,62 @@ simple_controller_state_t *controller_esb_get_right_state(void)
     return &right_controller_state;
 }
 
+// Reset one controller's state to neutral (centered stick, nothing pressed,
+// no touch, no motion). Keeps data_received set so the HID builder runs over
+// the neutral values and releases anything it was still reporting.
+static void controller_state_set_neutral(simple_controller_state_t *state)
+{
+    state->flags &= 0x80; // keep only the controller-ID bit
+    state->trigger = 0;
+    state->stickX = 0;
+    state->stickY = 0;
+    state->padX = 0;
+    state->padY = 0;
+    state->buttons = 0;
+    state->accelX = 0;
+    state->accelY = 0;
+    state->accelZ = 0;
+    state->gyroX = 0;
+    state->gyroY = 0;
+    state->gyroZ = 0;
+}
+
+static bool controller_state_expire_if_stale(simple_controller_state_t *state,
+                                             uint32_t now, uint32_t timeout_ms)
+{
+    bool expired = false;
+
+    // The ESB event handler writes this state from interrupt context; lock so
+    // a packet that arrives right now is not half-overwritten with zeros.
+    unsigned int key = irq_lock();
+    if (state->data_received && (now - state->last_ping_time) > timeout_ms)
+    {
+        controller_state_set_neutral(state);
+        state->last_ping_time = now; // don't re-clear every call
+        expired = true;
+    }
+    irq_unlock(key);
+
+    return expired;
+}
+
+// Neutralize any controller that has not sent a packet within timeout_ms, so a
+// controller that powers off, sleeps or goes out of range does not leave its
+// last buttons/stick/trigger stuck on the host.
+void controller_esb_expire_stale(uint32_t timeout_ms)
+{
+    uint32_t now = k_uptime_get_32();
+
+    if (controller_state_expire_if_stale(&left_controller_state, now, timeout_ms))
+    {
+        LOG_WRN("LEFT controller timed out - inputs reset to neutral");
+    }
+    if (controller_state_expire_if_stale(&right_controller_state, now, timeout_ms))
+    {
+        LOG_WRN("RIGHT controller timed out - inputs reset to neutral");
+    }
+}
+
 // Check if we have new data from either controller
 bool controller_esb_has_new_data(void)
 {

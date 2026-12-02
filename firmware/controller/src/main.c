@@ -341,8 +341,11 @@ void esb_comm_init(void)
 // Send controller data using ESB driver library with ACK payload timing
 esb_comm_status_t send_controller_data(void)
 {
-        // Use the ESB communication driver for transmission
-        esb_comm_status_t status = esb_comm_send_data(&controller_data);
+        // The main loop already paces transmissions using the dongle's ACK delay,
+        // so send immediately. Going through esb_comm_send_data() would re-check
+        // the interval with millisecond resolution and silently skip the packet
+        // (while still returning OK) whenever the loop woke slightly early.
+        esb_comm_status_t status = esb_comm_send_immediate(&controller_data);
 
         // Process latest ACK rumble command (if any) without blocking main loop
         uint8_t left_rumble = 0;
@@ -3116,20 +3119,11 @@ int main(void)
                                         {
                                                 LOG_ERR("ESB FROZEN - Attempting reset...");
 
-                                                // Reinitialize ESB communication
-                                                esb_comm_config_t esb_config = {
-                                                    .controller_id = CONTROLLER_ID,
-                                                    .base_tx_interval_ms = 5, // 5ms base interval (200Hz)
-                                                    .retry_interval_ms = 10,  // 10ms retry interval
-                                                    .rf_channel = 1,          // RF channel 1
-                                                    .status_led = &led0       // Use LED0 for status indication
-                                                };
-
-                                                esb_comm_status_t reset_status = esb_comm_driver_init(&esb_config);
+                                                // Tear down and re-initialize the radio with the same
+                                                // configuration used at boot (RF channel, per-side timing).
+                                                esb_comm_status_t reset_status = esb_comm_driver_reinit();
                                                 if (reset_status == ESB_COMM_STATUS_OK)
                                                 {
-                                                        // Re-enable ACK timing after reset
-                                                        esb_comm_enable_ack_timing(true);
                                                         LOG_INF("ESB reset successful");
                                                 }
                                                 else

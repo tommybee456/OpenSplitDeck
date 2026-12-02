@@ -359,6 +359,40 @@ esb_comm_status_t esb_comm_driver_init(const esb_comm_config_t *config)
 }
 
 /**
+ * @brief Tear down and re-initialize the radio using the stored configuration
+ *
+ * esb_comm_driver_init() is a no-op once the driver is initialized, so a
+ * plain second call cannot recover a stuck radio. This disables ESB, clears
+ * the initialized flag and runs the full init again with the exact same
+ * configuration (RF channel, timing, controller ID) used at boot.
+ */
+esb_comm_status_t esb_comm_driver_reinit(void)
+{
+    if (!g_esb_ctx.initialized)
+    {
+        return ESB_COMM_STATUS_NOT_INITIALIZED;
+    }
+
+    // Copy first: init memcpy's from the config pointer into g_esb_ctx.config
+    esb_comm_config_t saved_config = g_esb_ctx.config;
+    bool ack_timing_enabled = g_esb_ctx.ack_timing_enabled;
+
+    esb_disable();
+    g_esb_ctx.initialized = false;
+    g_esb_ctx.enabled = false;
+    g_esb_ctx.ack_timing_active = false;
+    g_esb_ctx.next_tx_delay_ms = saved_config.base_tx_interval_ms;
+
+    esb_comm_status_t status = esb_comm_driver_init(&saved_config);
+    if (status == ESB_COMM_STATUS_OK)
+    {
+        g_esb_ctx.ack_timing_enabled = ack_timing_enabled;
+    }
+
+    return status;
+}
+
+/**
  * @brief Check if ESB communication driver is initialized
  */
 bool esb_comm_driver_is_initialized(void)
@@ -626,7 +660,7 @@ esb_comm_status_t esb_comm_wakeup(void)
     LOG_INF("ESB waking up from sleep mode");
 
     // Re-initialize ESB with current configuration
-    esb_comm_status_t status = esb_comm_driver_init(&g_esb_ctx.config);
+    esb_comm_status_t status = esb_comm_driver_reinit();
     if (status != ESB_COMM_STATUS_OK)
     {
         LOG_ERR("Failed to re-initialize ESB after wakeup: %d", status);
